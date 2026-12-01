@@ -392,8 +392,8 @@ for (cutoff in cutoffs) {
     ) +
     facet_grid(adjustment_label ~ basis_label) +
     labs(
-      x = expression("Number of spatial basis functions used to approximate the instrumental variation, " * n[uc]),
-      y = "Reduction in mortality rate (%)",
+      x = expression("Number of spatial basis functions used to approximate the instrumental variation, " * italic(k)),
+      y = "Change in mortality rate (%)",
       title = bquote(
         "Cutoff " *
           .(cutoff) ~ mu * plain(g) / plain(m)^3
@@ -558,7 +558,7 @@ for (adjustment_name in names(adjustment_labels)) {
     labs(
       subtitle = adjustment_labels[[adjustment_name]],
       x = NULL,
-      y = "Reduction in mortality rate (%)",
+      y = "Change in mortality rate (%)",
       title = expression(
         "Impact of enforcing average " * plain(PM)[2.5] *
           " (2001-2010) below a cutoff on mortality rate in the Medicare population"
