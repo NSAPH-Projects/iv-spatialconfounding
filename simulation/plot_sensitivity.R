@@ -7,11 +7,11 @@
 #   defaults: images/sensitivity.rds -> .png
 # Rows are mechanisms, columns are method x outcome model (IV-TPS linear,
 # IV-GL linear, IV-TPS nonlinear, IV-GL nonlinear); each panel has its own x
-# axis. Each trajectory shows n_uc^0, where the walk starts (open triangle),
-# and the selected n_uc (filled diamond); the dashed red line is the dimension
+# axis. Each trajectory shows k_0, where the walk starts (open triangle),
+# and the selected k (filled diamond); the dashed red line is the dimension
 # capturing 95% of the variance of A_c's spatial confounded part U, median
 # over the replicates; the psi plot adds the true psi (dotted grey). The x
-# axis is n_uc = m - n_ac, so the walk runs left to right.
+# axis is k = n_uc = m - n_ac, so the walk runs left to right.
 # Also writes <png>_correlation: corr(estimated A_c(n_ac), U) along the same
 # trajectories, with the same layout and legend.
 suppressMessages({
@@ -74,13 +74,13 @@ selected_pts <- subset(res, n_ac == selected)
 reference_pts <- subset(res, n_ac == reference)
 
 # ---- Shared legend (both plots) ----
-# Markers: open triangle = n_uc^0 (reference, where the walk starts); filled
-# diamond = selected n_uc. Lines: dashed red = dimension capturing 95% of
+# Markers: open triangle = k_0 (reference, where the walk starts); filled
+# diamond = selected k. Lines: dashed red = dimension capturing 95% of
 # Var(A^c); the psi plot adds the true psi (dotted grey). Each legend entry is
 # drawn by one layer only (show.legend), so keys do not overlap.
 marker_scale <- scale_shape_manual(
   name = NULL, values = c(reference = 2, selected = 18),
-  labels = c(reference = expression(n[uc]^0), selected = expression(paste("Selected ", n[uc]))))
+  labels = c(reference = expression(italic(k)[0]), selected = expression(paste("Selected ", italic(k)))))
 marker_guide <- guide_legend(order = 2, override.aes = list(colour = "black", size = c(4.5, 6.5)))
 line_labels <- c(true_dim = expression(paste("Dimension capturing 95% of Var(", U, ") (median over replicates)")),
                  truth = expression(paste("True ", psi)))
@@ -103,8 +103,8 @@ p <- ggplot(res, aes(n_uc, psi, colour = rep, group = rep)) +
   scale_colour_brewer(palette = "Set1", name = "Replicate") +
   marker_scale + line_scale(c("true_dim", "truth")) +
   guides(colour = guide_legend(order = 1), shape = marker_guide, linetype = line_guide(c("true_dim", "truth"))) +
-  labs(x = expression(paste("Number of basis functions ", n[uc],
-                            " approximating the instrumental variation")),
+  labs(x = expression(paste("Number of spatial basis functions used to approximate the instrumental variation, ",
+                            italic(k))),
        y = "Truncated exposure effect estimate") +
   theme_minimal(base_size = 22) +
   theme(strip.text = element_text(face = "bold"), panel.spacing.x = unit(3, "lines")) +
@@ -136,8 +136,8 @@ if ("cor_ac" %in% names(cor_res)) {
     scale_colour_brewer(palette = "Set1", name = "Replicate") +
     marker_scale + line_scale("true_dim") +
     guides(colour = guide_legend(order = 1), shape = marker_guide, linetype = line_guide("true_dim")) +
-    labs(x = expression(paste("Number of basis functions ", n[uc],
-                              " approximating the instrumental variation")),
+    labs(x = expression(paste("Number of spatial basis functions used to approximate the instrumental variation, ",
+                              italic(k))),
          y = expression(paste("Cor(", widehat(A[c]), ", ", U, ")"))) +
     theme_minimal(base_size = 22) +
     theme(strip.text = element_text(face = "bold"), panel.spacing.x = unit(3, "lines")) +
