@@ -16,3 +16,7 @@ simulation/sensitivity.err
 # Data application outputs (restricted data)
 data_application/preprocessed/
 data_application/results/
+
+# Diagnostic sensitivity plots (not used in the paper)
+simulation/images/sensitivity.png
+simulation/images/sensitivity_correlation.png
