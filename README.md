@@ -14,8 +14,21 @@ data_application/   PM2.5 and mortality application (Section 6)
 
 See `simulation/README.md` for how to reproduce the simulation results, tables
 and figures, and `data_application/README.md` for the data application. The
-Medicare data used in the data application are not publicly available; the
+Medicare data used in the data application are not publicly available. The
 analysis was run in Harvard University's Regulated Data Environment (ReD).
+
+## Paper figures and tables
+
+| In the paper | Script | Output |
+|---|---|---|
+| Table 2 (RMSE) | `simulation/make_main_table.R` | `simulation/tables/main_rmse_final.tex` |
+| Supplementary Tables S2-S3 (bias, RMSE, coverage, width) | `simulation/analysis.R` | `simulation/tables/results_final.tex` |
+| Figure 2 (estimates vs k, Mechanisms 1-2) | `simulation/plot_combined.R` (one-row call) | `simulation/images/sensitivity_selection_main_print.pdf` |
+| Supplementary Figure 2 (confounding mechanisms) | `simulation/make_decomp.R` | `simulation/images/all-decomp.jpeg` |
+| Supplementary Figure 3 (estimates vs k, all mechanisms) | `simulation/plot_combined.R` | `simulation/images/sensitivity_selection_print.pdf` |
+| Figures 3 and 4 (data application maps and estimates) | `data_application/2_make_figures.R` | `data_application/images/*_print.pdf` |
+| Supplementary Figures 4-6 (estimates vs k, data application) | `data_application/1_run_analysis.R` | `data_application/images/full_sample_basis_selection_cutoff{6,7,8}_k.png` |
+| Supplementary Table S6 (Hausdorff distances) | `data_application/1_run_analysis.R` | `data_application/tables/` |
 
 ## R packages
 
