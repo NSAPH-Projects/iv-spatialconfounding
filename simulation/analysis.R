@@ -21,7 +21,7 @@ scenario_levels <- if (length(args) >= 3L) strsplit(args[[3]], ",")[[1]] else
 stopifnot(all(scenario_levels %in% names(all_scenario_labels)))
 scenario_labels <- all_scenario_labels[scenario_levels]
 option_levels <- c("linear", "tanh")
-option_labels <- c(linear = "linear", tanh = "nonlinear")
+option_labels <- c(linear = "linear", tanh = "non-linear")
 method_levels <- c("oracle", "baseline", "spatialcoord", "trueIV", "IV-TPS", "IV-GL")
 
 keep <- c("rep", "method", "psi", "ci_lower", "ci_upper", "scenario", "option", "psi_true",
@@ -137,16 +137,16 @@ coverage_table <- c(
   header,
   "\\midrule",
   "",
-  "\\multicolumn{8}{l}{\\textit{Average coverage}} \\\\",
+  "\\multicolumn{8}{l}{\\textit{Empirical coverage}} \\\\",
   "\\cmidrule(lr){1-8}",
   panel_rows("coverage", "%.3f"),
   "\\midrule",
-  "\\multicolumn{8}{l}{\\textit{Average confidence interval width}} \\\\",
+  "\\multicolumn{8}{l}{\\textit{Average width}} \\\\",
   "\\cmidrule(lr){1-8}",
   panel_rows("mean_width", "%.3f"),
   "\\bottomrule",
   "\\end{tabular}",
-  sprintf("    \\caption{Average coverage of the 95\\%% confidence intervals for the true truncated exposure effect $\\psi$, and average confidence interval width, across $%d$ simulated datasets.}", nsims),
+  sprintf("    \\caption{Empirical coverage and average width of the 95\\%% confidence intervals for the true truncated exposure effect $\\psi$, across $%d$ simulated datasets.}", nsims),
   "\\label{tab:combined_tall_results_coverage_width}",
   "\\end{table}"
 )
