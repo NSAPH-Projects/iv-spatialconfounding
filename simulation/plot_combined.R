@@ -14,11 +14,13 @@
 # Usage (from simulation/):
 #   Rscript plot_combined.R [rds[,rds2,...]] [results_dir] [png] [scenarios] [options]
 #   defaults: images/sensitivity.rds, results_final,
-#             images/sensitivity_selection.png, LS,MS,twoU,coordnoise,stateJump,
+#             images/sensitivity_selection_print.png, LS,MS,twoU,coordnoise,stateJump,
 #             linear,tanh
-#   Main-text version (Mechanisms 1-2, linear outcome, panels in one row):
+#   Supplementary Figure 3 (all mechanisms):
+#   Rscript plot_combined.R images/sensitivity.rds results_final images/sensitivity_selection_print.pdf
+#   Main-text Figure 2 (Mechanisms 1-2, linear outcome, panels in one row):
 #   Rscript plot_combined.R images/sensitivity.rds results_final \
-#     images/sensitivity_selection_main.png LS,MS linear
+#     images/sensitivity_selection_main_print.pdf LS,MS linear
 #   results_dir needs summary.csv (analysis.R) and the IV result files.
 
 suppressMessages({
@@ -28,7 +30,7 @@ suppressMessages({
 args <- commandArgs(trailingOnly = TRUE)
 rds_path <- if (length(args) >= 1L) args[[1]] else "images/sensitivity.rds"
 results_dir <- if (length(args) >= 2L) args[[2]] else "results_final"
-png_path <- if (length(args) >= 3L) args[[3]] else "images/sensitivity_selection.png"
+png_path <- if (length(args) >= 3L) args[[3]] else "images/sensitivity_selection_print.png"
 plot_scenarios <- if (length(args) >= 4L) strsplit(args[[4]], ",")[[1]] else
   c("LS", "MS", "twoU", "coordnoise", "stateJump")
 plot_options <- if (length(args) >= 5L) strsplit(args[[5]], ",")[[1]] else c("linear", "tanh")
@@ -151,16 +153,22 @@ facets <- if (one_row) {
 # Theme and labels match the data application figures
 # (data_application/1_run_analysis.R): theme_classic, plain strip labels.
 method_cols <- c("IV-TPS" = "#9ECAE1", "IV-GL" = "#FDAE6B")
+# Drawn at print size (Biometrika text width 35pc = 5.8in), so text prints at
+# about 8-9pt: 6.5in wide, 2.8in tall for the one-row version and 1.5in per
+# mechanism for the grid.
+base_size <- if (one_row) 10 else 9
 p <- ggplot() +
   geom_rect(data = hist_rects, aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax, fill = method),
             alpha = 0.9, inherit.aes = FALSE) +
   geom_hline(data = baselines, aes(yintercept = band_bottom), colour = "grey60", linewidth = 0.3) +
-  geom_hline(data = hlines, aes(yintercept = y, linetype = line, colour = line), linewidth = 0.8,
+  geom_hline(data = hlines, aes(yintercept = y, linetype = line, colour = line), linewidth = 0.4,
              key_glyph = "path") +
-  geom_line(data = traj, aes(n_uc, psi, group = rep, colour = rep), alpha = 0.85) +
-  geom_point(data = selected_pts, aes(n_uc, psi, colour = rep, shape = "selected"), size = 5) +
+  geom_line(data = traj, aes(n_uc, psi, group = rep, colour = rep), alpha = 0.85,
+            linewidth = if (one_row) 0.4 else 0.3) +
+  geom_point(data = selected_pts, aes(n_uc, psi, colour = rep, shape = "selected"),
+             size = if (one_row) 2.2 else 1.6) +
   facets +
-  scale_x_continuous(breaks = scales::breaks_extended(if (one_row) 4 else 5)) +
+  scale_x_continuous(breaks = seq(0, 1000, by = 100)) +
   scale_colour_manual(
     name = NULL,
     values = c(setNames(RColorBrewer::brewer.pal(5, "Set1"), 1:5), truth = "grey30", baseline = "#D62728"),
@@ -173,22 +181,30 @@ p <- ggplot() +
                     breaks = c("IV-TPS", "IV-GL")) +
   # Replicate colours only distinguish the five trajectories, so they get no legend.
   guides(colour = "none",
-         shape = guide_legend(order = 2, override.aes = list(size = 6, colour = "black")),
+         shape = guide_legend(order = 2, override.aes = list(size = 3, colour = "black")),
          linetype = guide_legend(order = 3, override.aes = list(colour = c("grey30", "#D62728"))),
          # In the one-row version the panel titles name the method, so the
          # histogram colours need no key.
-         fill = if (one_row) "none" else guide_legend(order = 4)) +
+         fill = if (one_row) "none" else guide_legend(order = 4, keywidth = unit(0.9, "lines"),
+                                                     keyheight = unit(0.6, "lines"))) +
   labs(x = expression(paste("Number of spatial basis functions used to approximate the instrumental variation, ",
                             italic(k))),
-       y = "Truncated exposure effect estimate") +
-  theme_classic(base_size = 22, base_family = font_family) +
-  theme(strip.background = element_blank(), panel.spacing.x = unit(3, "lines"),
-        legend.position = "top", legend.box = "horizontal",
-        legend.spacing.y = unit(0, "lines"),
-        legend.box.spacing = unit(0.3, "lines"),
-        legend.margin = margin(0, 0, 0, 0), legend.key.width = unit(2.5, "lines"))
+       y = if (one_row) "Truncated exposure\neffect estimate" else "Truncated exposure effect estimate") +
+  theme_classic(base_size = base_size, base_family = font_family) +
+  theme(strip.background = element_blank(), strip.text = element_text(size = 8), strip.clip = "off",
+        panel.spacing.x = unit(if (one_row) 1.2 else 0.8, "lines"), panel.spacing.y = unit(0.6, "lines"),
+        axis.line = element_line(linewidth = if (one_row) 0.4 else 0.3),
+        legend.position = "top", legend.box = if (one_row) "horizontal" else "vertical",
+        legend.key.width = unit(2, "lines"), legend.text = element_text(size = 8),
+        legend.title = element_text(size = 8), legend.spacing.y = unit(0, "pt"),
+        legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(2, "pt"))
+if (one_row) p <- p + scale_y_continuous(n.breaks = 4) else p <- p + theme(axis.text = element_text(size = 6.5))
 
-ggsave(png_path, p, width = 5 * n_cols,
-       height = if (one_row) 6.5 else 3.6 * length(plot_scenarios) + 4, dpi = 200, bg = "white", device = ragg::agg_png,
-       limitsize = FALSE)
+# A .pdf path gives a vector figure; a .png path gives a 600 dpi raster.
+fig_height <- if (one_row) 2.8 else 1.5 * length(plot_scenarios) + 0.9
+if (grepl("\\.pdf$", png_path)) {
+  ggsave(png_path, p, width = 6.5, height = fig_height, device = cairo_pdf, bg = "white")
+} else {
+  ggsave(png_path, p, width = 6.5, height = fig_height, dpi = 600, bg = "white", device = ragg::agg_png)
+}
 message("Wrote ", png_path)

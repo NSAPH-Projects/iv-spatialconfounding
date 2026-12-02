@@ -6,6 +6,8 @@
 # smallest scale; reverse it beforehand for scale-reversed settings).
 # B^c(n_ac) is the first n_ac columns; A^c = P_{B^c} A is added to the
 # adjustment set. Equivalently, n_uc = m - n_ac.
+# Notation: the manuscript's k (number of smallest-scale columns in B_uc)
+# is n_uc = m - n_ac here; its reference k_0 is m - n_ac0.
 #
 # Rule (manuscript Section 4):
 #   1. Reference: the smallest n_ac0 whose B^c explains at least r2_reference

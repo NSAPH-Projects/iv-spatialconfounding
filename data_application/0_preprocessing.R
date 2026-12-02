@@ -174,7 +174,7 @@ ggplot() +
   # Plot polygons, color representing PM2.5 exposure
   geom_sf(data = polygon_data, aes(fill = pm25), color = NA) +
   scale_fill_viridis_c(name = "ug/m^3", limits = pm25_limits) +
-  labs(title = "PM2.5 Exposure averaged over 2001-2010 across US zip codes") +
+  labs(title = "PM2.5 Exposure averaged over 2001-2010 across US ZIP codes") +
   theme_minimal() +
   theme(legend.position = "bottom",
         panel.grid = element_blank(),
@@ -840,100 +840,5 @@ message(
 message("Modeling bundle: ", preprocessed_path)
 message("Map geometry: ", map_path)
 
-# -----------------------------------------------------------------------------
-# Recreate the exposure / IV decomposition maps (g1-g5)
-# -----------------------------------------------------------------------------
-project_onto_basis <- function(B, n_cols, a) {
-  Bc <- B[, seq_len(n_cols), drop = FALSE]
-  Ac <- as.numeric(Bc %*% crossprod(Bc, a))
-  list(Ac = Ac, Auc = a - Ac)
-}
-tps_decomp <- project_onto_basis(B_tps, 2L, a)
-gl_decomp  <- project_onto_basis(B_gl, 6L, a)
-
-analysis_sf$Ac_TPS             <- tps_decomp$Ac
-analysis_sf$Auc_TPS            <- tps_decomp$Auc
-analysis_sf$Ac_GraphLaplacian  <- gl_decomp$Ac
-analysis_sf$Auc_GraphLaplacian <- gl_decomp$Auc
-
-message(
-  "TPS confounded share of exposure variance: ",
-  signif(var(analysis_sf$Ac_TPS) / var(a), 3L)
-)
-message(
-  "Graph-Laplacian confounded share of exposure variance: ",
-  signif(var(analysis_sf$Ac_GraphLaplacian) / var(a), 3L)
-)
-
-# analysis_sf is in crs 5070 (meters) by this point in the script, but the
-# xlim/ylim below are degree bounds -- reproject a plotting-only copy back to
-# lon/lat so the maps aren't clipped to nothing.
-plot_sf <- sf::st_transform(analysis_sf, crs = 4326)
-
-ug_m3_label <- expression(mu * g / m^3)
-
-map_theme <- theme_minimal() +
-  theme(legend.position = "bottom",
-        panel.grid = element_blank(),
-        axis.text = element_blank(),
-        axis.ticks = element_blank(),
-        legend.key.width = unit(30, "points"),
-        plot.title = element_text(hjust = 0.5))
-
-g1 <- ggplot() +
-  xlim(-125, -65) + ylim(25, 50) +
-  geom_sf(data = plot_sf, aes(fill = pm25, color = pm25), size = 0.5) +
-  scale_fill_viridis_c(name = ug_m3_label) +
-  scale_color_viridis_c(guide = "none") +
-  labs(title = expression(
-    paste(PM[2.5], " exposure (A) averaged over 2001-2010 across US zip codes"
-    ))) +
-  map_theme
-
-g2 <- ggplot() +
-  xlim(-125, -65) + ylim(25, 50) +
-  geom_sf(data = plot_sf, aes(fill = Auc_TPS, color = Auc_TPS), size = 0.5) +
-  scale_fill_viridis_c(name = ug_m3_label) +
-  scale_color_viridis_c(guide = "none") +
-  labs(title = expression(paste("Estimate of ", A^{"uc"}, " using a thin plate spline basis"))) +
-  map_theme
-
-g3 <- ggplot() +
-  xlim(-125, -65) + ylim(25, 50) +
-  geom_sf(data = plot_sf, aes(fill = Auc_GraphLaplacian, color = Auc_GraphLaplacian), size = 0.5) +
-  scale_fill_viridis_c(name = ug_m3_label) +
-  scale_color_viridis_c(guide = "none") +
-  labs(title = expression(paste("Estimate of ", A^{"uc"}, " using a graph Laplacian basis"))) +
-  map_theme
-
-g4 <- ggplot() +
-  xlim(-125, -65) + ylim(25, 50) +
-  geom_sf(data = plot_sf, aes(fill = Ac_TPS, color = Ac_TPS), size = 0.5) +
-  scale_fill_viridis_c(name = ug_m3_label) +
-  scale_color_viridis_c(guide = "none") +
-  labs(title = expression(paste("Estimate of ", A^{"c"}, " using a thin plate spline basis"))) +
-  map_theme
-
-g5 <- ggplot() +
-  xlim(-125, -65) + ylim(25, 50) +
-  geom_sf(data = plot_sf, aes(fill = Ac_GraphLaplacian, color = Ac_GraphLaplacian), size = 0.5) +
-  scale_fill_viridis_c(name = ug_m3_label) +
-  scale_color_viridis_c(guide = "none") +
-  labs(title = expression(paste("Estimate of ", A^{"c"}, " using a graph Laplacian basis"))) +
-  map_theme
-
-layout_matrix <- rbind(
-  c(NA, 1, 1, NA),
-  c(2, 2, 4, 4),
-  c(3, 3, 5, 5)
-)
-
-png(
-  filename = "images/PM_ivs_20pct_2010.png",
-  width = 2500,
-  height = 3000,
-  res = 300
-)
-grid.arrange(g1, g2, g3, g4, g5, layout_matrix = layout_matrix)
-dev.off()
-gc()
+# The exposure decomposition maps (main-text Figure 3) are drawn by
+# 2_make_figures.R from the saved bundle, using the k selected at 8 ug/m^3.
