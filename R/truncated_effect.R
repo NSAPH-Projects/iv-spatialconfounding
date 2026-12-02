@@ -1,7 +1,7 @@
 # Doubly robust estimator of the truncated exposure effect
 #
 #   psi = [theta1 pr(A > c) + E(Y | A <= c) pr(A <= c)] / E(Y),
-#   theta1 = E{ E(Y | A = c, W) | A > c }        (Corollary 2)
+#   theta1 = E{ E(Y | A = c, W) | A > c }        (Corollary 3.2)
 #
 # Nuisance functions are fit on the window A >= c - 1, so the local-linear
 # estimate at c has data on both sides of the cutoff. theta1 averages over
@@ -343,7 +343,7 @@ estimate_truncated_effect_full <- function(
   )
 
   # Population over which theta1 averages, within the fitting window:
-  # units with A > c (Corollary 2), or the whole window (target = "window").
+  # units with A > c (Corollary 3.2), or the whole window (target = "window").
   if (target == "above_cutoff") {
     in_target <- a[above] > cutoff
     if (sum(in_target) < 2L) stop("Too few observations above the cutoff.")
