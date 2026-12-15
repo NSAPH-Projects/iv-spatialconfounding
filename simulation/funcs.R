@@ -1,43 +1,17 @@
-# Superpopulation simulation with a simple causal graph.
-#
-# Each replicate draws n locations S_1, ..., S_n uniformly over the
-# contiguous US, together with independent non-spatial noise, so the
-# observations (S, X, U, A, Y) are iid draws from one population with a
-# single true psi. The graph is
-#
-#   S -> X,  S -> U,  X -> A_uc,  (X, U) -> A_c,  A = A_c + A_uc,
-#   (X, A, U) -> Y,
-#
-# with every variable also having its own independent noise, except U, which
-# is a fixed function of location (a spatial confounder). In every mechanism
-#
-#   X    = 0.6 F(S) + 0.8 eta                  F medium-scale, Var(X) = 1
-#   U    = G(S)                                G mechanism-specific
+# Data-generating process and estimators for the simulation. The graph is
+#   S -> X, S -> U, X -> A_uc, (X, U) -> A_c, A = A_c + A_uc, (X, A, U) -> Y,
+# with S drawn uniformly over the contiguous US and
+#   X    = 0.6 F(S) + 0.8 eta
+#   U    = G(S)                      (G depends on the mechanism)
 #   A_c  = U + 0.3 X + 0.5 nu
 #   A_uc = 0.3 X + eps
-#   A    = A^c + A^uc
-#   Y    = mu(A, X, U) + N(0, 1)               (noiseless_y())
-#
-# with eta, nu, eps iid N(0, 1). No two variables are equal: A_c carries its
-# own noise nu, so the oracle ({U, X}) and true IV ({A_c, X}) adjustment sets
-# differ, and both are valid: given (X, U) or (X, A_c), A varies only through
-# noise (nu + eps, or eps) that is independent of U. The confounded exposure
-# variation U has variance 1, about 38% of Var(A), so the IV methods' tau = 0.5
-# exposure R^2 reference lies beyond the basis functions capturing 95% of it
-# (the selection rule's assumption).
-# The surfaces are nearly uncorrelated over the US (|r| < 0.1, preprocessing.R),
-# so X and U are independent apart from sharing the parent S.
-#
-# Mechanisms differ only in G (two confounders in twoU):
-#   LS          G large-scale (1200-2500 km wavelengths; see preprocessing.R)
+#   Y    = mu(A, X, U) + N(0, 1)     (noiseless_y())
+# where eta, nu, eps are iid N(0, 1). Mechanisms:
+#   LS          G large-scale (1200-2500 km)
 #   MS          G medium-scale (800-1500 km)
-#   twoU        U1 = G1(S), U2 = G2(S), independent large-scale surfaces
-#               (G1 = LS's G), A_c = 0.7 U1 + 0.7 U2 + 0.3 X + 0.5 nu
-#   coordnoise  G = standardized{sin(pi x) + cos(pi y) + x y}, (x, y) the
-#               coordinates rescaled to [0, 1] over the US bounding box
-#   stateJump   G = standardized{G_LS(S) + b_state(S)}: LS's surface plus a
-#               fixed offset b_r ~ N(0, 1) per state (preprocessing.R), so U
-#               jumps at state borders (state policies, health systems)
+#   twoU        two large-scale confounders, A_c = 0.7 U1 + 0.7 U2 + 0.3 X + 0.5 nu
+#   coordnoise  G a smooth function of the coordinates
+#   stateJump   G = LS surface plus a fixed N(0, 1) offset per state
 
 # CONUS Albers equal-area, in km.
 us_crs_km <- "+proj=aea +lat_0=23 +lon_0=-96 +lat_1=29.5 +lat_2=45.5 +datum=NAD83 +units=km"
@@ -303,21 +277,37 @@ method_covariates <- function(d, method) {
   if (method == "baseline") d$X else cbind(own, d$X)
 }
 
-# Super Learner library includes SL.earth (MARS with pairwise interactions),
-# which can represent interactions such as A x (A^c)^2 that the other
-# candidates cannot.
+# Estimator settings (Supplementary Section 3.2). The Super Learner library
+# includes SL.earth (MARS with pairwise interactions), which can represent
+# interactions such as A x (A^c)^2 that the other candidates cannot.
+# Pseudo-outcomes are not clipped (constrain = FALSE), and the conditional
+# exposure density is floored at its 0.1th percentile (density_trim = 0.001).
+sl_library_main <- c("SL.gam", "SL.glm", "SL.mean", "SL.glm.interaction", "SL.earth")
 effect_settings <- list(
-  nuisance_args = list(
-    sl_library = c("SL.gam", "SL.glm", "SL.mean", "SL.glm.interaction", "SL.earth"),
-    density_trim = 0.01
-  ),
+  nuisance_args = list(sl_library = sl_library_main, density_trim = 0.001),
   n_grid = 25L,
-  density_trim = 0.01,
-  constrain = TRUE
+  density_trim = 0.001,
+  constrain = FALSE
 )
 
+# Family-wise levels alpha of the max-t rule. Both come from the same
+# trajectory and bootstrap draws.
+iv_alphas <- c(0.05, 0.20)
+# Rows per IV method and dataset (Supplementary Table of IV variants):
+#   main                   ensemble (nonnegative GLS weights), alpha = 0.20
+#   last k, alpha 0.20     estimate at the selected k-hat
+#   GLS, alpha 0.20        ensemble with weights unconstrained in sign
+#   NN-GLS, alpha 0.05     ensemble, alpha = 0.05
+#   reference              k = k_0, no selection
+iv_variants <- c("main", "last k, alpha 0.20", "GLS, alpha 0.20", "NN-GLS, alpha 0.05", "reference")
+iv_row_fields <- c("psi", "ci_lower", "ci_upper", "n_ac", "n_ac0", "n_fits", "cor_ac", "cor_auc",
+                   "crit", "n_accepted", "max_weight", "weight_ref", "cond")
+# Replicates whose full trajectory (psi and SE at every k) is saved, for the
+# trajectory figures.
+trajectory_reps <- 1:5
+
 fit_method <- function(d, y, method, cutoff) {
-  # Same Super Learner CV splits whatever ran before (as in select_basis_dimension()).
+  # Same Super Learner CV splits whatever ran before.
   set.seed(12001L)
   # Errors propagate to run_sim.R, which records the message.
   fit <- do.call(
@@ -327,29 +317,77 @@ fit_method <- function(d, y, method, cutoff) {
   c(psi = fit$psi, ci_lower = fit$confidence_interval[1L], ci_upper = fit$confidence_interval[2L])
 }
 
-# IV-TPS / IV-GL: sequential stability selection of n_ac on the dataset's
-# basis (../R/basis_selection.R), then the estimate at the selected n_ac.
-# Also returns how well the selected split recovers the confounding:
-# cor_ac = corr(selected A^c, U's part of A^c), cor_auc = corr(selected
-# A^uc, true A^uc). The basis cannot capture X or the noise, so A^c's spatial
-# confounded part (U, or 0.7 U1 + 0.7 U2) is the target of cor_ac. NA when one
-# side is constant (e.g. n_ac = 1, where A^c is the mean of A).
-fit_iv <- function(d, y, B, cutoff, tau = 0.5) {
-  x <- d$X
-  sel <- select_basis_dimension(
-    y = y, a = d$A, x = x, B = B, cutoff = cutoff,
-    effect_estimator = estimate_truncated_effect_full,
+# IV-TPS / IV-GL: the max-t sequential stability rule on the dataset's basis
+# (../R/basis_selection.R), then the ensemble of the accepted estimates
+# (combine_estimates()). Every row is read off one trajectory (CI = psi +-
+# 1.96 SE). Also returns how well the split at the selected k recovers the
+# confounding: cor_ac = corr(A^c, U's part of A^c), cor_auc = corr(A^uc,
+# true A^uc); NA when one side is constant.
+# Returns list(rows = named list of vectors (names iv_variants),
+#              weights = nonzero ensemble weights for each alpha,
+#              trajectory = psi and SE at every k, for trajectory_reps only).
+fit_iv <- function(d, y, B, cutoff, tau = 0.5, rep_id = NA) {
+  m <- ncol(B)
+  store <- new.env()
+  store$ic <- list()
+  estimator <- function(...) {
+    fit <- estimate_truncated_effect_full(...)
+    store$ic[[length(store$ic) + 1L]] <- fit$influence_curve
+    fit
+  }
+  sel <- select_basis_dimension_maxt(
+    y = y, a = d$A, x = d$X, B = B, cutoff = cutoff,
+    effect_estimator = estimator,
     effect_args = effect_settings,
-    r2_reference = tau, family_alpha = 0.05, seed = 12001L
+    r2_reference = tau, family_alpha = iv_alphas, seed = 12001L, boot_seed = 4242L
   )
-  c(psi = sel$selected_fit$psi,
-    ci_lower = sel$selected_fit$confidence_interval[1L],
-    ci_upper = sel$selected_fit$confidence_interval[2L],
-    n_ac = sel$selected_n_ac,
-    n_ac0 = sel$settings$n_ac0,
-    n_fits = nrow(sel$diagnostics),
-    cor_ac = safe_cor(sel$selected_projection$Ac, confounded_part(d)),
-    cor_auc = safe_cor(sel$selected_projection$Auc, d$Auc))
+  traj <- sel$trajectory
+  stopifnot(length(store$ic) == nrow(traj))
+  IC <- do.call(cbind, store$ic)
+  r2 <- exposure_r2_curve(B, d$A)
+  z <- stats::qnorm(0.975)
+  split_cor <- function(q) {
+    Ac <- project_Ac_full(B, d$A, q)$Ac
+    c(cor_ac = safe_cor(Ac, confounded_part(d)), cor_auc = safe_cor(d$A - Ac, d$Auc))
+  }
+  row <- function(psi, se, q, crit, n_accepted = NA, max_weight = NA, weight_ref = NA, cond = NA) {
+    c(psi = psi, ci_lower = psi - z * se, ci_upper = psi + z * se, n_ac = q, n_ac0 = sel$n_ac0,
+      n_fits = nrow(traj), split_cor(q), crit = crit, n_accepted = n_accepted,
+      max_weight = max_weight, weight_ref = weight_ref, cond = cond)
+  }
+  # Accepted set for level alpha: trajectory rows n_ac0, ..., selected n_ac.
+  accepted <- function(i) {
+    q <- sel$by_alpha$n_ac[i]
+    list(q = q, cv = sel$by_alpha$critical_value[i], j = which(traj$n_ac == q))
+  }
+  ensemble <- function(i, nonneg) {
+    a <- accepted(i); acc <- seq_len(a$j)
+    g <- combine_estimates(traj$psi[acc], IC[, acc, drop = FALSE], nonneg = nonneg)
+    list(g = g, acc = acc, row = row(g$psi, g$se, a$q, a$cv, n_accepted = a$j,
+                                     max_weight = max(abs(g$w)), weight_ref = g$w[1L], cond = g$cond))
+  }
+  i05 <- which(iv_alphas == 0.05); i20 <- which(iv_alphas == 0.20)
+  nn <- lapply(seq_along(iv_alphas), ensemble, nonneg = TRUE)
+  a20 <- accepted(i20)
+  rows <- list(
+    main = nn[[i20]]$row,
+    "last k, alpha 0.20" = row(traj$psi[a20$j], traj$standard_error[a20$j], a20$q, a20$cv,
+                               n_accepted = a20$j),
+    "GLS, alpha 0.20" = ensemble(i20, nonneg = FALSE)$row,
+    "NN-GLS, alpha 0.05" = nn[[i05]]$row,
+    reference = row(traj$psi[1L], traj$standard_error[1L], sel$n_ac0, NA_real_, n_accepted = 1L)
+  )
+  stopifnot(identical(names(rows), iv_variants))
+  weights <- do.call(rbind, lapply(seq_along(iv_alphas), function(i) {
+    e <- nn[[i]]; nz <- which(e$g$w > 1e-8); q <- traj$n_ac[e$acc][nz]
+    data.frame(rep = rep_id, alpha = iv_alphas[i], n_ac = q, k = m - q, exposure_R2 = r2[q],
+               weight = e$g$w[nz], n_accepted = length(e$acc))
+  }))
+  trajectory <- if (rep_id %in% trajectory_reps) {
+    data.frame(rep = rep_id, n_ac = traj$n_ac, k = m - traj$n_ac, exposure_R2 = r2[traj$n_ac],
+               psi = traj$psi, standard_error = traj$standard_error)
+  } else NULL
+  list(rows = rows, weights = weights, trajectory = trajectory)
 }
 
 # Spatial confounded part of A^c.

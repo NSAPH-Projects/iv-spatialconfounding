@@ -1,0 +1,14 @@
+\begin{tabular}{@{}l*{8}{c}@{}}
+\toprule
+ & \multicolumn{4}{c}{IV-TPS} & \multicolumn{4}{c}{IV-GL} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Estimator & Bias & RMSE & Cov. & Width & Bias & RMSE & Cov. & Width \\
+\midrule
+No cross-fitting (main) & 0.84 & 1.18 & 0.77 & 2.83 & 1.15 & 1.45 & 0.63 & 2.95 \\
+Cross-fitted nuisances (V1) & 0.90 & 1.23 & 0.77 & 2.90 & 1.28 & 1.57 & 0.61 & 2.99 \\
+Selection on the other fold (V2b) & 0.96 & 1.52 & 0.83 & 4.08 & 1.36 & 1.87 & 0.73 & 4.24 \\
+\midrule
+Reference $k_0$, no cross-fitting & 0.88 & 1.47 & 0.84 & 4.14 & 1.09 & 1.68 & 0.80 & 4.33 \\
+Reference $k_0$, cross-fitted & 0.93 & 1.70 & 0.85 & 4.62 & 1.14 & 1.87 & 0.83 & 4.91 \\
+\bottomrule
+\end{tabular}

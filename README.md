@@ -5,11 +5,12 @@ Code for the simulation study and data application of the paper.
 ```
 R/                  shared functions
   basis_construction.R   thin plate spline and graph Laplacian spatial bases
-  basis_selection.R      sequential stability rule for the number of basis functions
+  basis_selection.R      sequential stability rule (max-t) and ensemble estimator
   truncated_effect.R     doubly robust estimator of the truncated exposure effect
-                         (adapted from npcausal::ctseff, Kennedy et al. 2017)
-simulation/         simulation study (Section 5 and Supplementary Section 4)
-data_application/   PM2.5 and mortality application (Section 6)
+                         (adapted from npcausal::ctseff, Kennedy et al. 2017),
+                         with a cross-fitted version
+simulation/         simulation study (Section 5 and Supplementary Section S4)
+data_application/   PM2.5 and mortality application (Section 6 and Supplementary Section S5)
 ```
 
 See `simulation/README.md` for how to reproduce the simulation results, tables
@@ -19,22 +20,26 @@ analysis was run in Harvard University's Regulated Data Environment (ReD).
 
 ## Paper figures and tables
 
+Numbering follows the arXiv version (supplement numbered S1, S2, ...).
+
 | In the paper | Script | Output |
 |---|---|---|
-| Table 2 (RMSE) | `simulation/make_main_table.R` | `simulation/tables/main_rmse_final.tex` |
-| Supplementary Tables S2-S3 (bias, RMSE, coverage, width) | `simulation/analysis.R` | `simulation/tables/results_final.tex` |
-| Figure 2 (estimates vs k, Mechanisms 1-2) | `simulation/plot_combined.R` (one-row call) | `simulation/images/sensitivity_selection_main_print.pdf` |
-| Supplementary Figure 2 (confounding mechanisms) | `simulation/make_decomp.R` | `simulation/images/all-decomp.jpeg` |
-| Supplementary Figure 3 (estimates vs k, all mechanisms) | `simulation/plot_combined.R` | `simulation/images/sensitivity_selection_print.pdf` |
-| Figures 3 and 4 (data application maps and estimates) | `data_application/2_make_figures.R` | `data_application/images/*_print.pdf` |
-| Supplementary Figures 4-6 (estimates vs k, data application) | `data_application/1_run_analysis.R` | `data_application/images/full_sample_basis_selection_cutoff{6,7,8}_k.png` |
-| Supplementary Table S6 (Hausdorff distances) | `data_application/1_run_analysis.R` | `data_application/tables/` |
+| Table 2 (RMSE) | `simulation/make_manuscript_tables.R` | `simulation/tables/manuscript_main_rmse.tex` |
+| Figure 2 (estimates vs k, Mechanisms 1-2) | `simulation/plot_trajectories.R main` | `simulation/images/sensitivity_selection_main_print.pdf` |
+| Figure 3 (exposure decomposition maps) | `data_application/4_make_maps.R` | `data_application/images/exposure_decomposition_maps_print.pdf` |
+| Figure 4 (data application estimates) | `data_application/3_make_figures.R` | `data_application/images/da_estimates_across_cutoffs.pdf` |
+| Figure S2 (confounding mechanisms) | `simulation/make_decomp.R` | `simulation/images/all-decomp.jpeg` |
+| Tables S5-S7 (bias, RMSE, coverage, width; IV estimator variants) | `simulation/make_manuscript_tables.R` | `simulation/tables/manuscript_{bias_rmse,coverage_width,iv_variants}.tex` |
+| Figure S3 (estimates vs k, all mechanisms) | `simulation/plot_trajectories.R supp` | `simulation/images/sensitivity_selection_print.pdf` |
+| Figure S4 (ensemble weights) | `simulation/plot_weights.R` | `simulation/images/nngls_weights_print.pdf` |
+| Tables S8-S9 (sensitivity to τ and cross-fitting) | `simulation/make_sensitivity_tables.R` | `simulation/tables/manuscript_sens_{tau,xfit}.tex` |
+| Figure S5 (estimates vs k, data application) | `data_application/3_make_figures.R` | `data_application/images/da_trajectory_all_cutoffs.pdf` |
 
 ## R packages
 
 sf, dplyr, ggplot2, mgcv, RSpectra, Matrix, SuperLearner (with gam and earth),
-KernSmooth, RANN; the data application also uses readr, stringr, xtable, here
-and gridExtra.
+nnls, KernSmooth and RANN. The figures also use RColorBrewer, scales and ggh4x,
+and the data application also uses readr, stringr, xtable, here and gridExtra.
 
 ## Citation
 
