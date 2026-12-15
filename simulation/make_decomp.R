@@ -1,15 +1,5 @@
-# Map of the five confounding mechanisms: rows are Confounding mechanisms 1-5
-# (LS, MS, twoU, coordnoise, stateJump), columns are the exposure
-# A = A^c + A^uc, the instrumental variation A^uc, the non-instrumental
-# variation A^c, the unmeasured confounder U, and the measured covariate X.
-# Mechanism 3 shows both confounders U1 and U2 side by side.
-#
-# Evaluated on a 40 km grid over the US, with one draw of the non-spatial
-# noise (eta, nu, eps) per cell, so X, A^c, A^uc, and A appear as they do in
-# data. Each panel has its own symmetric colour scale (blue < 0 < red).
-#
-# Usage (from simulation/): Rscript make_decomp.R
-# Requires sim.rds. Writes images/all-decomp.jpeg.
+# Maps of the five confounding mechanisms (Figure S2).
+# Usage: Rscript make_decomp.R
 
 suppressMessages({
   library(sf)

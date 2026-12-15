@@ -4,7 +4,6 @@
 #SBATCH -p hsph # Partition to submit to
 #SBATCH --mem=4000 # Memory for all cores
 #SBATCH --mail-type=FAIL #notifications for job done
-#SBATCH --mail-user=swoodward@g.harvard.edu # send to address
 #SBATCH -N 1 #Number of nodes
 
 # Usage: called by submit_jobs.sh; passes key=value arguments to run_sim.R.

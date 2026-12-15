@@ -1,39 +1,6 @@
-# Fixed inputs for the simulation, saved to sim.rds.
-#
-# Builds, once:
-#   - the contiguous-US outline and the 48 contiguous states plus DC (Census
-#     2018 cartographic boundaries), projected to CONUS Albers equal-area (km);
-#   - 2e6 uniform reference points over the US, used to standardize every
-#     surface to mean 0 and variance 1 and to compute the true psi by Monte
-#     Carlo;
-#   - the fixed spatial surfaces, each a sum of 30 cosine waves with
-#     wavelengths in one band (funcs.R, wavelength_bands):
-#       large    1200-2500 km  G in LS and stateJump, U1 in twoU   (seed 101)
-#       large2   1200-2500 km  U2 in twoU
-#       medium   800-1500 km   G in MS                             (seed 202)
-#       x        500-1500 km   F, the spatial part of X
-#   - the coordinate function of coordnoise (center and scale);
-#   - for stateJump, one fixed offset b_r ~ N(0, 1) per state (seed 601), the
-#     state of every reference point, and the center and scale of
-#     G_LS + b_state over the reference points.
-#
-# Large-scale band: 1200-2500 km rather than longer wavelengths. A 2500-4500
-# km surface is almost a low-order smooth function of the coordinates (the
-# spatial coordinates method's Super Learner fits ~98% of its variance from
-# (x, y) at n = 1000, vs ~70% at 1200-2500 km), so LS would test only the
-# Gilbert et al. setting, which coordnoise already covers.
-#
-# Seeds: over the US, independent large-scale surfaces can correlate strongly
-# by chance, so x and large2 each take the first seed, from a fixed start,
-# whose |r| with every surface it appears with is below 0.1:
-#   x: from 203, against large, medium, coord and a small-scale surface
-#      (200-500 km, seed 301; kept only for this check so the seed choice is
-#      unchanged from the run reported in the paper);
-#   large2: from 102, against large and x.
-#
-# Usage (from simulation/): Rscript preprocessing.R
-# Downloads the state shapefile; peak memory ~1.5 GB; a few minutes (state
-# lookup for the 2e6 reference points).
+# Fixed inputs for the simulation (US outline, states, reference points,
+# spatial surfaces), saved to sim.rds.
+# Usage: Rscript preprocessing.R
 
 suppressMessages({
   library(sf)

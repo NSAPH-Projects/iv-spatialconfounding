@@ -10,13 +10,11 @@
 # Cluster logs
 simulation/output_*/
 simulation/error_*/
-simulation/sensitivity.out
-simulation/sensitivity.err
 
-# Data application outputs (restricted data)
+# Per-replicate simulation results (only the tables and figures are committed)
+simulation/results_*/
+
+# Data application: restricted data, nuisance fits and estimates
 data_application/preprocessed/
+data_application/nuisance_cache/
 data_application/results/
-
-# Diagnostic sensitivity plots (not used in the paper)
-simulation/images/sensitivity.png
-simulation/images/sensitivity_correlation.png

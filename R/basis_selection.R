@@ -1,35 +1,7 @@
-# Sequential stability selection of the spatial-adjustment dimension
-#
-# Shared by simulation/ and data_application/.
-#
-# B is an ordered basis (column 1 = largest scale / constant, column m =
-# smallest scale; reverse it beforehand for scale-reversed settings).
-# B^c(n_ac) is the first n_ac columns; A^c = P_{B^c} A is added to the
-# adjustment set. Equivalently, n_uc = m - n_ac.
-# Notation: the manuscript's k (number of smallest-scale columns in B_uc)
-# is n_uc = m - n_ac here; its reference k_0 is m - n_ac0.
-#
-# Rule (manuscript Section 4):
-#   1. Reference: the smallest n_ac0 whose B^c explains at least r2_reference
-#      of Var(A). This is the heaviest adjustment considered; it is assumed to
-#      contain all confounded exposure variation.
-#   2. Candidates: n_ac = n_ac0 - 1, n_ac0 - 2, ..., 1, i.e. one basis
-#      function at a time is moved from B^c to B^uc. J = n_ac0 - 1.
-#   3. For each candidate, test H0: psi(candidate) = psi(reference) using the
-#      paired influence-function standard error, rejecting when
-#      |d| > z_{1 - alpha / (2J)} * se(d) (Bonferroni over all J candidates).
-#   4. Stop at the first rejection and select the candidate before it (the
-#      reference itself if the first candidate is rejected). If no candidate
-#      is rejected, select the last candidate, n_ac = 1.
-#      full_trajectory = TRUE keeps fitting down to n_ac = 1 after the first
-#      rejection (for sensitivity plots); the selection is unchanged.
-#   candidate_ratio = r in (0, 1) replaces the one-at-a-time candidates with
-#   a geometric grid n_ac0 * r, n_ac0 * r^2, ..., 1 (rounded, distinct), so J
-#   is much smaller and each step moves several columns.
-# The rule only uses A to define the candidates, never Y. Candidates whose
-# extra column carries no exposure variation (R^2 increment below
-# empty_column_tol, i.e. zero up to rounding) reuse the previous fit, since
-# A^c is unchanged.
+# Sequential stability rule (max-t) for the number of spatial basis functions,
+# and the ensemble estimator (main text Section 4, Supplementary Section S3).
+# The code counts n_ac, the number of large-scale columns in B_c; the paper's
+# k is m - n_ac.
 
 project_Ac_full <- function(B, A, n_ac) {
   B <- as.matrix(B)
@@ -51,13 +23,12 @@ project_Ac_full <- function(B, A, n_ac) {
     Ac = Ac,
     Auc = Auc,
     exposure_R2 = min(max(exposure_R2, 0), 1),
-    n_ac = n_ac,
-    n_uc = ncol(B) - n_ac
+    n_ac = n_ac
   )
 }
 
 
-# Exposure R^2 of B^c(q) for every q = 1, ..., m, via one QR of B (valid for
+# Exposure R^2 of B_c(q) for every q = 1, ..., m, via one QR of B (valid for
 # any full-rank B, orthonormal or not).
 exposure_r2_curve <- function(B, A) {
   B <- as.matrix(B)
@@ -67,159 +38,112 @@ exposure_r2_curve <- function(B, A) {
 }
 
 
-paired_difference_se <- function(phi_candidate, phi_reference) {
-  if (length(phi_candidate) != length(phi_reference)) {
-    stop("The candidate and reference influence curves must have equal length.")
-  }
-  stats::sd(phi_candidate - phi_reference) / sqrt(length(phi_reference))
-}
-
-
-select_basis_dimension <- function(
-    y,
-    a,
-    x,
-    B,
-    cutoff,
+# Sequential stability rule with a max-t critical value.
+#
+# Fits the whole trajectory n_ac0, ..., 1 (the bootstrap needs every
+# candidate). family_alpha may be a vector: by_alpha gives the selection for
+# each value, from the same bootstrap draws. effect_estimator must return psi,
+# standard_error and influence_curve.
+#
+# Returns
+#   by_alpha    data.frame(alpha, critical_value, n_ac): selected n_ac (k-hat)
+#               for each alpha; the accepted set is n_ac0, ..., n_ac
+#   trajectory  data.frame(n_ac, psi, standard_error) for every fitted n_ac
+#   n_ac0       reference n_ac (k_0 = m - n_ac0)
+select_basis_dimension_maxt <- function(
+    y, a, x, B, cutoff,
     effect_estimator,
     effect_args = list(),
     r2_reference = 0.5,
-    family_alpha = 0.05,
+    family_alpha = 0.20,
+    n_boot = 2000L,
     seed = 12001L,
-    empty_column_tol = 1e-25,
-    full_trajectory = FALSE,
-    candidate_ratio = NULL) {
+    boot_seed = NULL,
+    rows = NULL) {
 
-  B <- as.matrix(B)
-  x <- as.matrix(x)
-  n <- length(y)
+  B <- as.matrix(B); x <- as.matrix(x)
+  n_all <- length(y)
+  if (is.null(rows)) rows <- seq_len(n_all)
   m <- ncol(B)
 
-  if (length(a) != n || nrow(x) != n || nrow(B) != n) {
-    stop("y, a, x, and B must contain the same observations.")
-  }
-  if (r2_reference <= 0 || r2_reference >= 1) {
-    stop("r2_reference must be strictly between 0 and 1.")
-  }
-
-  fit_at <- function(n_ac) {
-    projection <- project_Ac_full(B, a, n_ac)
-    set.seed(seed)  # same Super Learner CV splits for every fit
-    fit <- do.call(
-      effect_estimator,
-      c(list(y = y, a = a, w = cbind(Ac = projection$Ac, x), cutoff = cutoff),
-        effect_args)
-    )
-    list(projection = projection, fit = fit)
-  }
-
-  # 1. Reference.
   r2 <- exposure_r2_curve(B, a)
   reached <- which(r2 >= r2_reference)
-  reached_reference <- length(reached) > 0L
-  n_ac0 <- if (reached_reference) reached[1L] else m
-  if (!reached_reference) {
-    warning(sprintf(
-      "The full basis explains only %.3f of Var(A) < r2_reference = %.2f; using all %d columns as the reference.",
-      r2[m], r2_reference, m
-    ))
-  }
-  reference <- fit_at(n_ac0)
+  n_ac0 <- if (length(reached)) reached[1L] else m
 
-  # 2-3. Candidates and Bonferroni threshold (fixed upfront from A alone).
-  candidates <- if (n_ac0 <= 1L) {
-    integer(0)
-  } else if (is.null(candidate_ratio)) {
-    seq.int(n_ac0 - 1L, 1L)
+  # Projections use every unit's exposure (no outcome information); the
+  # effect is estimated on `rows` only (all units by default).
+  fit_at <- function(q) {
+    Ac <- project_Ac_full(B, a, q)$Ac
+    set.seed(seed)
+    tryCatch(do.call(effect_estimator,
+      c(list(y = y[rows], a = a[rows], w = cbind(Ac = Ac, x)[rows, , drop = FALSE], cutoff = cutoff),
+        effect_args)), error = function(e) NULL)
+  }
+
+  qs <- seq.int(n_ac0, 1L)
+  fits <- lapply(qs, fit_at)
+  ok <- !vapply(fits, is.null, logical(1))
+  if (!ok[1L]) stop("The reference fit failed.")
+  qs <- qs[ok]; fits <- fits[ok]
+
+  psi <- vapply(fits, `[[`, numeric(1), "psi")
+  IC <- sapply(fits, `[[`, "influence_curve")
+  n <- nrow(IC)
+  J <- length(qs) - 1L
+  if (J == 0L) {
+    crit_alpha <- rep(NA_real_, length(family_alpha))
+    pick_alpha <- rep(1L, length(family_alpha))
   } else {
-    if (candidate_ratio <= 0 || candidate_ratio >= 1) stop("candidate_ratio must be in (0, 1).")
-    steps <- ceiling(log(n_ac0) / -log(candidate_ratio)) + 1L
-    grid <- unique(pmin(as.integer(round(n_ac0 * candidate_ratio^seq_len(steps))), n_ac0 - 1L))
-    sort(unique(c(grid[grid >= 1L], 1L)), decreasing = TRUE)
-  }
-  J <- length(candidates)
-  critical_value <- if (J > 0L) stats::qnorm(1 - family_alpha / (2 * J)) else NA_real_
-
-  row_for <- function(n_ac, current, difference, paired_se, departs) {
-    data.frame(
-      n_ac = n_ac,
-      n_uc = m - n_ac,
-      exposure_R2 = current$projection$exposure_R2,
-      psi = current$fit$psi,
-      ci_lower = current$fit$confidence_interval[1L],
-      ci_upper = current$fit$confidence_interval[2L],
-      standard_error = current$fit$standard_error,
-      difference_from_reference = difference,
-      paired_se = paired_se,
-      departure_threshold = critical_value * paired_se,
-      departs_from_reference = departs
-    )
-  }
-
-  rows <- list(row_for(n_ac0, reference, 0, NA_real_, FALSE))
-  selected <- reference
-  selected_n_ac <- n_ac0
-  rejected <- FALSE
-
-  # 4. Walk down; stop at the first rejection.
-  # If the column moved to B^uc carries no exposure variation, A^c is
-  # unchanged, so the previous fit is reused instead of refit. Real basis
-  # columns explain at least ~1e-14 of Var(A), so with the 1e-25 default this
-  # only skips columns that carry exactly no exposure variation.
-  previous <- reference
-  previous_q <- n_ac0
-  for (q in candidates) {
-    # Columns q+1..previous_q move to B^uc at this step.
-    if (r2[previous_q] - r2[q] < empty_column_tol) {
-      current <- previous
-      current$projection$n_ac <- q
-      current$projection$n_uc <- m - q
-    } else {
-      current <- tryCatch(fit_at(q), error = function(e) {
-        message("  candidate fit failed for n_ac = ", q, ": ", conditionMessage(e))
-        NULL
-      })
-      if (is.null(current)) next
+    D <- IC[, -1L, drop = FALSE] - IC[, 1L]
+    dj <- psi[-1L] - psi[1L]
+    sej <- apply(D, 2L, stats::sd) / sqrt(n)
+    Dc <- sweep(D, 2L, colMeans(D))
+    if (!is.null(boot_seed)) set.seed(boot_seed)
+    xi <- matrix(stats::rnorm(n * n_boot), n_boot, n)
+    tmax <- apply(abs((xi %*% Dc) / n) / matrix(sej, n_boot, J, byrow = TRUE), 1L, max)
+    crit_alpha <- as.numeric(stats::quantile(tmax, 1 - family_alpha))
+    # Index into qs of the last accepted candidate (1 = reference).
+    first_rejection <- function(cv) {
+      rej <- which(abs(dj) > cv * sej)
+      if (length(rej)) rej[1L] else J + 1L
     }
-    previous <- current
-    previous_q <- q
-
-    difference <- current$fit$psi - reference$fit$psi
-    paired_se <- paired_difference_se(
-      current$fit$influence_curve, reference$fit$influence_curve
-    )
-    departs <- abs(difference) > critical_value * paired_se
-    rows[[length(rows) + 1L]] <- row_for(q, current, difference, paired_se, departs)
-
-    if (departs && !rejected) {
-      rejected <- TRUE
-      if (!full_trajectory) break
-    }
-    if (!rejected) {
-      selected <- current
-      selected_n_ac <- q
-    }
+    pick_alpha <- vapply(crit_alpha, first_rejection, integer(1))
   }
-
-  diagnostics <- do.call(rbind, rows)
-  diagnostics$selected <- diagnostics$n_ac == selected_n_ac
 
   list(
-    selected_n_ac = as.integer(selected_n_ac),
-    selected_n_uc = as.integer(m - selected_n_ac),
-    selected_fit = selected$fit,
-    selected_projection = selected$projection,
-    reference_fit = reference$fit,
-    diagnostics = diagnostics,
-    settings = list(
-      cutoff = cutoff,
-      r2_reference = r2_reference,
-      reached_reference = reached_reference,
-      n_ac0 = n_ac0,
-      J = J,
-      family_alpha = family_alpha,
-      bonferroni_critical = critical_value,
-      rejected = rejected
-    )
+    by_alpha = data.frame(alpha = family_alpha, critical_value = crit_alpha,
+                          n_ac = qs[pick_alpha]),
+    trajectory = data.frame(n_ac = qs, psi = psi,
+                            standard_error = vapply(fits, `[[`, numeric(1), "standard_error")),
+    n_ac0 = n_ac0
   )
+}
+
+
+# GLS combination of the accepted estimates psi (length J) with influence
+# curves IC (n x J): weights minimize the estimated variance w' S w subject to
+# sum(w) = 1, with S = cov(IC) / n. nonneg = FALSE: closed form with a
+# pseudo-inverse of S (relative eigenvalue tolerance 1e-10). nonneg = TRUE
+# (the ensemble estimator): also w >= 0 (nnls on S = R'R plus a heavily
+# weighted row for sum(w) = 1). SE = sqrt(w' S w), which treats the accepted
+# set and the weights as fixed.
+combine_estimates <- function(psi, IC, nonneg = FALSE) {
+  J <- length(psi)
+  Ic <- sweep(IC, 2L, colMeans(IC))
+  S <- crossprod(Ic) / nrow(IC)^2
+  if (J == 1L) return(list(psi = psi, se = sqrt(S[1, 1]), w = 1, cond = 1))
+  e <- eigen(S, symmetric = TRUE)
+  keep <- e$values > 1e-10 * e$values[1L]
+  V <- e$vectors[, keep, drop = FALSE]
+  cond <- e$values[1L] / max(e$values[J], .Machine$double.eps)
+  if (!nonneg) {
+    s1 <- drop(V %*% (crossprod(V, rep(1, J)) / e$values[keep]))
+    w <- s1 / sum(s1)
+  } else {
+    R <- t(V %*% diag(sqrt(e$values[keep]), sum(keep)))
+    M <- 1e3 * sqrt(e$values[1L])
+    w <- nnls::nnls(rbind(R, M * rep(1, J)), c(rep(0, nrow(R)), M))$x
+    w <- w / sum(w)
+  }
+  list(psi = sum(w * psi), se = sqrt(max(drop(t(w) %*% S %*% w), 0)), w = w, cond = cond)
 }

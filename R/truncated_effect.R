@@ -1,16 +1,6 @@
-# Doubly robust estimator of the truncated exposure effect
-#
-#   psi = [theta1 pr(A > c) + E(Y | A <= c) pr(A <= c)] / E(Y),
-#   theta1 = E{ E(Y | A = c, W) | A > c }        (Corollary 3.2)
-#
-# Nuisance functions are fit on the window A >= c - 1, so the local-linear
-# estimate at c has data on both sides of the cutoff. theta1 averages over
-# units with A > c: the outcome-model part averages muhat(a, W) over those
-# units, and each residual is weighted by q(W) = pr(A > c | W) / pr(A > c)
-# (from the exposure density model), which keeps the estimator doubly
-# robust. target = "window" restores the earlier average over A >= c - 1.
-# The estimator returns an observation-level influence curve, which is
-# later used to compare nested spatial adjustments.
+# Doubly robust estimator of the truncated exposure effect and its influence
+# curve (adapted from npcausal::ctseff, Kennedy et al. 2017), with a
+# cross-fitted version.
 
 .name_adjustment_matrix <- function(w) {
   w <- as.matrix(w)
@@ -505,4 +495,131 @@ estimate_truncated_effect_full <- function(
       }
     )
   )
+}
+
+
+# ---- Pooled K-fold cross-fitting with a fold-specific adjustment set ----
+# w_by_fold[[j]] is the n x p adjustment matrix to use for fold j (e.g. with
+# A_c(khat_{-j})); nuisances for fold-j units are fit on the other folds using
+# that same matrix. Empirical averages over W inside the pseudo-outcome
+# (marginal density and marginal outcome curve) use the evaluation fold.
+# Pseudo-outcomes from all folds go into one local-linear fit at the cutoff.
+# Pseudo-outcomes are not clipped.
+# bandwidth = NULL: leave-one-out CV on the pooled pseudo-outcomes.
+estimate_truncated_effect_xfit <- function(
+    y, a, w_by_fold, fold, cutoff,
+    sl_library = c("SL.gam", "SL.glm", "SL.mean", "SL.glm.interaction", "SL.earth"),
+    n_grid = 25L, kernel = stats::dnorm, cv_control = list(V = 2L),
+    variance_floor = 1e-4, variance_ceiling_multiplier = 100, trim_q = 0.001,
+    bandwidth = NULL) {
+  pieces <- .xfit_pieces(y, a, w_by_fold, fold, cutoff, sl_library = sl_library, n_grid = n_grid,
+                         cv_control = cv_control, variance_floor = variance_floor,
+                         variance_ceiling_multiplier = variance_ceiling_multiplier, trim_q = trim_q)
+  .xfit_finish(pieces, y, a, cutoff, bandwidth = bandwidth, kernel = kernel)
+}
+
+# Step 1 of estimate_truncated_effect_xfit(): out-of-fold nuisance fits and,
+# for the units with A >= c - 1, the pseudo-outcome and the (bandwidth-free)
+# part of the correction for averaging muhat over the target units. Only the
+# evaluation folds in `folds` are fitted (others are NA). Both outputs are
+# linear in the nuisance predictions unit by unit, so pieces from different
+# adjustment sets can be averaged per unit before .xfit_finish(), which then
+# equals the same weighted average of the estimates when the bandwidth is
+# shared.
+.xfit_pieces <- function(
+    y, a, w_by_fold, fold, cutoff, folds = NULL,
+    sl_library = c("SL.gam", "SL.glm", "SL.mean", "SL.glm.interaction", "SL.earth"),
+    n_grid = 25L, cv_control = list(V = 2L),
+    variance_floor = 1e-4, variance_ceiling_multiplier = 100, trim_q = 0.001) {
+  above <- a >= cutoff - 1
+  a_grid <- seq(cutoff - 1, cutoff + 1, length.out = n_grid)
+  K <- max(fold)
+  if (is.null(folds)) folds <- seq_len(K)
+  idx_above <- which(above)
+  na <- length(idx_above)
+  pseudo <- rep(NA_real_, na); fold_above <- fold[idx_above]
+  base_pre <- matrix(NA_real_, na, n_grid)
+  sl <- function(Y, X, newX) drop(SuperLearner::SuperLearner(
+    Y = Y, X = X, newX = newX, SL.library = sl_library, cvControl = cv_control,
+    env = asNamespace("SuperLearner"))$SL.predict)
+  for (j in folds) {
+    w <- as.data.frame(.name_adjustment_matrix(w_by_fold[[j]]))
+    tr <- which(above & fold != j); te <- which(above & fold == j)
+    pos_te <- match(te, idx_above); nt <- length(te)
+    wtr <- w[tr, , drop = FALSE]; wte <- w[te, , drop = FALSE]
+    m <- sl(a[tr], wtr, rbind(wtr, wte)); m_tr <- m[seq_along(tr)]; m_te <- m[-seq_along(tr)]
+    res_tr <- a[tr] - m_tr
+    v <- exp(sl(log(pmax(res_tr^2, .Machine$double.eps)), wtr, rbind(wtr, wte)))
+    ceil <- max(variance_floor, variance_ceiling_multiplier * stats::var(res_tr))
+    v <- pmin(pmax(v, variance_floor), ceil); v_tr <- v[seq_along(tr)]; v_te <- v[-seq_along(tr)]
+    z_tr <- res_tr / sqrt(v_tr)
+    z_obs <- (a[te] - m_te) / sqrt(v_te)
+    z_grid <- (matrix(a_grid, nt, n_grid, byrow = TRUE) - m_te) / sqrt(v_te)
+    rng <- range(c(z_tr, z_obs, z_grid))
+    dens <- stats::density(z_tr, from = rng[1L], to = rng[2L])
+    ev <- function(x) pmax(stats::approx(dens$x, dens$y, xout = x, rule = 2)$y, .Machine$double.eps)
+    # Out-of-fold densities are floored at the trim_q quantile of the
+    # training-fold densities (trim_q = 0: the smallest training density).
+    dens_tr <- ev(z_tr) / sqrt(v_tr)
+    floor_j <- if (trim_q > 0) as.numeric(stats::quantile(dens_tr, trim_q)) else min(dens_tr)
+    pi_obs <- pmax(ev(z_obs) / sqrt(v_te), floor_j)
+    pi_grid <- matrix(ev(z_grid), nt, n_grid) / sqrt(v_te)
+    cdf <- cumsum(dens$y); cdf <- stats::approxfun(dens$x, cdf / cdf[length(cdf)], yleft = 0, yright = 1)
+    prob_above <- 1 - cdf((cutoff - m_te) / sqrt(v_te))
+    q <- prob_above / mean(prob_above)
+    wa_tr <- data.frame(wtr, a = a[tr], check.names = FALSE)
+    wa_te <- data.frame(wte, a = a[te], check.names = FALSE)
+    wa_grid <- data.frame(wte[rep(seq_len(nt), times = n_grid), , drop = FALSE],
+                          a = rep(a_grid, each = nt), check.names = FALSE)
+    mu <- sl(y[tr], wa_tr, rbind(wa_te, wa_grid))
+    mu_obs <- mu[seq_len(nt)]; mu_grid <- matrix(mu[-seq_len(nt)], nt, n_grid)
+    tgt <- a[te] > cutoff
+    marg_density <- colMeans(pi_grid)
+    marg_outcome <- colMeans(mu_grid[tgt, , drop = FALSE])
+    md_obs <- stats::approx(a_grid, marg_density, xout = a[te], rule = 2)$y
+    mo_obs <- stats::approx(a_grid, marg_outcome, xout = a[te], rule = 2)$y
+    pseudo[pos_te] <- q * (y[te] - mu_obs) * md_obs / pi_obs + mo_obs
+    # Correction for averaging muhat over the target units, fold by fold
+    # (times the kernel on the grid in .xfit_finish()).
+    centered <- sweep(mu_grid, 2L, marg_outcome) * (tgt / mean(tgt))
+    base_pre[pos_te, ] <- sweep(centered, 2L, marg_density, `*`)
+  }
+  list(pseudo = pseudo, base_pre = base_pre, idx_above = idx_above, a_grid = a_grid,
+       fitted_folds = folds, fold_above = fold_above)
+}
+
+# Step 2: local-linear fit at the cutoff on the pooled pseudo-outcomes and the
+# influence curve of psi. bandwidth = NULL: leave-one-out CV (as before).
+.xfit_finish <- function(pieces, y, a, cutoff, bandwidth = NULL, kernel = stats::dnorm) {
+  if (anyNA(pieces$pseudo)) stop("Pseudo-outcomes are missing for some units (fit every fold).")
+  n <- length(y)
+  below <- a <= cutoff
+  idx_above <- pieces$idx_above; na <- length(idx_above)
+  pseudo <- pieces$pseudo; a_grid <- pieces$a_grid; n_grid <- length(a_grid)
+  bw <- if (is.null(bandwidth)) {
+    .select_local_linear_bandwidth(a[idx_above], pseudo,
+                                   seq(stats::sd(a) / 10, stats::sd(a), length.out = 100L), kernel)$bandwidth
+  } else bandwidth
+  lf <- .local_linear_at(a[idx_above], pseudo, cutoff, bw, kernel)
+  theta1 <- lf$beta[1L]
+  grid_u <- (a_grid - cutoff) / bw
+  grid_kernel <- kernel(grid_u) / bw
+  base <- pieces$base_pre * matrix(grid_kernel, na, n_grid, byrow = TRUE)
+  corr_int <- .trapezoid_rows(base, a_grid)
+  corr_slope <- .trapezoid_rows(base * matrix(grid_u, na, n_grid, byrow = TRUE), a_grid)
+  resid <- pseudo - lf$beta[1L] - lf$beta[2L] * lf$u
+  phi_m <- rbind(lf$weights * resid + corr_int, lf$u * lf$weights * resid + corr_slope)
+  phi1_above <- drop(t(solve(lf$D, phi_m))[, 1L])
+  theta2 <- mean(below); theta3 <- mean(y[below]); theta4 <- mean(y)
+  psi <- (theta1 * (1 - theta2) + theta2 * theta3) / theta4
+  phi1 <- rep(0, n); phi1[idx_above] <- (n / na) * phi1_above
+  phi2 <- as.numeric(below) - theta2
+  phi3 <- rep(0, n); phi3[below] <- (y[below] - theta3) / theta2
+  phi4 <- y - theta4
+  grad <- c((1 - theta2) / theta4, (-theta1 + theta3) / theta4, theta2 / theta4,
+            -(theta1 * (1 - theta2) + theta2 * theta3) / theta4^2)
+  ic <- drop(cbind(phi1, phi2, phi3, phi4) %*% grad)
+  se <- stats::sd(ic) / sqrt(n)
+  list(psi = psi, standard_error = se, confidence_interval = psi + c(-1, 1) * stats::qnorm(0.975) * se,
+       influence_curve = ic, bandwidth = bw)
 }

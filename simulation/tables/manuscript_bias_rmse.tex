@@ -1,0 +1,31 @@
+\begin{tabular}{@{}cc*{6}{c}@{}}
+\toprule
+\makecell[c]{Confounding\\mechanism} & \makecell[c]{Outcome\\model} & Oracle & Baseline & \makecell{Spatial\\coordinates} & True IV & IV-TPS & IV-GL \\
+\midrule
+\multicolumn{8}{l}{\textit{Absolute bias}} \\
+\cmidrule(lr){1-8}
+1 & linear & 0.07 & 7.13 & 3.14 & 0.08 & 0.84 & 1.15 \\
+1 & nonlinear & 0.08 & 6.98 & 3.13 & 0.10 & 0.89 & 1.20 \\
+2 & linear & 0.04 & 7.52 & 7.11 & 0.11 & 1.13 & 1.64 \\
+2 & nonlinear & 0.08 & 7.35 & 6.93 & 0.13 & 1.17 & 1.64 \\
+3 & linear & 0.04 & 7.50 & 3.16 & 0.02 & 1.00 & 1.43 \\
+3 & nonlinear & 0.04 & 7.29 & 3.06 & 0.02 & 1.10 & 1.46 \\
+4 & linear & 0.02 & 7.07 & 0.02 & 0.13 & 0.53 & 0.56 \\
+4 & nonlinear & 0.03 & 7.00 & 0.04 & 0.13 & 0.57 & 0.62 \\
+5 & linear & 0.05 & 7.08 & 5.41 & 0.10 & 2.08 & 2.23 \\
+5 & nonlinear & 0.06 & 6.91 & 5.16 & 0.13 & 2.07 & 2.24 \\
+\midrule
+\multicolumn{8}{l}{\textit{Root mean squared error (RMSE)}} \\
+\cmidrule(lr){1-8}
+1 & linear & 0.91 & 7.23 & 3.42 & 1.32 & 1.18 & 1.45 \\
+1 & nonlinear & 0.78 & 7.03 & 3.33 & 1.18 & 1.14 & 1.44 \\
+2 & linear & 0.91 & 7.61 & 7.20 & 1.51 & 1.49 & 1.92 \\
+2 & nonlinear & 0.81 & 7.41 & 6.99 & 1.41 & 1.49 & 1.88 \\
+3 & linear & 0.92 & 7.64 & 3.62 & 1.68 & 1.38 & 1.77 \\
+3 & nonlinear & 0.76 & 7.37 & 3.31 & 1.46 & 1.35 & 1.70 \\
+4 & linear & 0.85 & 7.16 & 0.79 & 1.34 & 0.92 & 0.95 \\
+4 & nonlinear & 0.70 & 7.06 & 0.77 & 1.21 & 0.89 & 0.93 \\
+5 & linear & 0.85 & 7.18 & 5.58 & 1.39 & 2.29 & 2.45 \\
+5 & nonlinear & 0.75 & 6.98 & 5.29 & 1.27 & 2.23 & 2.42 \\
+\bottomrule
+\end{tabular}

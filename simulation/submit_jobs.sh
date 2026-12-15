@@ -3,27 +3,8 @@ set -euo pipefail
 
 # Usage (from simulation/ on the cluster):
 #   bash submit_jobs.sh [run_label] [nsims] [options] [tau] [groups] [scenarios] [chunk]
-#   run_label: names the results/output/error directories (default "final")
-#   nsims:     replicates per scenario x outcome cell (default 100)
-#   options:   comma-separated outcome models (default linear,tanh)
-#   tau:       exposure R^2 reference for IV-TPS / IV-GL (default 0.5)
-#   groups:    comma-separated method groups to submit (default
-#              noniv,ivtps,ivgl); only the IV groups depend on tau
-#   scenarios: comma-separated (default LS,MS,twoU,coordnoise,stateJump)
-#   chunk:     replicates per job (default nsims, i.e. one job per cell). With
-#              chunk < nsims, each cell is split into jobs over replicates
-#              1..chunk, chunk+1..2*chunk, ...; each writes
-#              <scenario>_<option>_<group>_r<first rep>.csv, and the datasets
-#              are the same as in an unchunked run.
-# Each scenario x outcome cell is split into three jobs, so the slow IV
-# methods never hold up the others. Every job writes its own file
-# (<scenario>_<option>_<group>.csv); datasets depend only on the replicate
-# number, so the files line up. Requires sim.rds (built locally by
-# preprocessing.R) in this directory.
-#
-# Paper run (1000 reps in chunks of 250):
-#   bash submit_jobs.sh final 1000 linear,tanh 0.5 noniv,ivtps,ivgl LS,MS,twoU,coordnoise,stateJump 250
-# Quick test of one mechanism: bash submit_jobs.sh test 10 linear 0.5 noniv,ivtps,ivgl coordnoise
+# Paper run: bash submit_jobs.sh final 1000 linear,tanh 0.5 noniv,ivtps,ivgl LS,MS,twoU,coordnoise,stateJump 250
+
 run_label="${1:-final}"
 nsims="${2:-100}"
 IFS=',' read -r -a options <<< "${3:-linear,tanh}"
